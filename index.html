@@ -90,6 +90,22 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none; margin:0}
 .pill.win{background:rgba(233,185,73,.14); border-color:rgba(233,185,73,.45); color:var(--gold)}
 .sb-info{font-size:12.5px; color:var(--muted)}
 
+/* ---------- risultato / victory points ---------- */
+.result{margin:0 14px 14px; padding:14px 16px 12px; border-radius:18px; background:linear-gradient(180deg, rgba(233,185,73,.15), rgba(233,185,73,.05)); border:1px solid rgba(233,185,73,.4)}
+.res-head{display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:12px; letter-spacing:.09em; text-transform:uppercase; color:var(--gold); font-weight:700}
+.res-head span:last-child{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:55%}
+.res-diff{display:flex; align-items:baseline; gap:8px; margin-top:6px; font-size:13.5px; color:var(--muted)}
+.res-diff b{font-size:19px; color:var(--text); font-variant-numeric:tabular-nums}
+.res-vp{display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:10px; margin-top:8px; text-align:center}
+.vp-team{min-width:0}
+.vp-team .nm{display:block; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.vp-team b{font-size:36px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1.05}
+.vp-team.win b{color:var(--gold)}
+.vp-dash{font-size:22px; color:var(--muted)}
+.res-label{margin-top:2px; font-size:12px; color:var(--muted); text-align:center}
+.res-hint{margin-top:6px; font-size:12.5px; color:var(--muted); line-height:1.45}
+.res-chips{justify-content:center; margin-top:10px}
+
 /* ---------- hands ---------- */
 .hands-head{display:grid; grid-template-columns:30px 1fr 1fr; gap:8px; padding:0 26px 6px; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); font-weight:700}
 .hands-head .r{text-align:right}
@@ -134,6 +150,8 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none; margin:0}
 .chips{display:flex; flex-wrap:wrap; gap:6px; margin-top:8px}
 .chip{height:36px; padding:0 12px; border-radius:999px; background:var(--surface2); border:1px solid var(--line); font-size:13px; font-weight:600; white-space:nowrap; display:inline-flex; align-items:center}
 .chip:active{background:#1e5946}
+.chip.on{background:var(--gold); color:#132b22; border-color:transparent; font-weight:700}
+.fmt-hint{font-size:12px; color:var(--muted); margin:8px 0 0; line-height:1.4}
 .chip.calcopen{display:flex; justify-content:center; width:100%; height:42px; margin-top:10px; border-radius:12px; border-style:dashed; color:var(--muted); font-weight:600}
 .block-total{display:flex; justify-content:space-between; align-items:baseline; margin-top:12px; padding-top:10px; border-top:1px dashed var(--line); font-size:14px; color:var(--muted)}
 .block-total b{font-size:23px; color:var(--text); font-variant-numeric:tabular-nums}
@@ -185,6 +203,16 @@ const BASE_CHIPS = [
   { l: 'Sporco +100', v: 100 },
   { l: 'Chiusura +100', v: 100 }
 ];
+/* Victory Points a fine partita: per ogni tabella, bounds[i] = differenza massima
+   della fascia i; fascia i assegna (10+i) – (10−i) Victory Points. */
+const VP_TABLES = {
+  '2': { label: '2 smazzate', title: 'Partita su 2 smazzate', bounds: [40, 120, 200, 300, 400, 500, 620, 740, 870, 1000, Infinity] },
+  '3': { label: '3 smazzate', title: 'Partita su 3 smazzate', bounds: [50, 150, 250, 350, 500, 650, 800, 1000, 1250, 1500, Infinity] },
+  '4': { label: '4 smazzate', title: 'Partita su 4 smazzate', bounds: [100, 300, 500, 700, 900, 1100, 1300, 1500, 1700, 2000, Infinity] },
+  'squadre': { label: 'A squadre', title: 'Partita a squadre', bounds: [150, 350, 550, 800, 1050, 1300, 1600, 1900, 2200, 2500, Infinity] }
+};
+const VP_ORDER = ['auto', '2', '3', '4', 'squadre'];
+const FORMAT_LABEL = { auto: 'Auto', '2': '2 smazzate', '3': '3 smazzate', '4': '4 smazzate', 'squadre': 'A squadre' };
 
 const nf = new Intl.NumberFormat('it-IT');
 const fmt = n => nf.format(Math.round(+n || 0));
@@ -241,6 +269,8 @@ function normGame(g) {
     name: String(g.name || ''),
     teams: [String((g.teams && g.teams[0]) || 'Noi'), String((g.teams && g.teams[1]) || 'Loro')],
     target: Math.max(0, Math.round(parseNum(g.target))),
+    format: VP_TABLES[g.format] ? g.format : 'auto',
+    ended: !!g.ended,
     created: g.created || Date.now(),
     updated: g.updated || Date.now(),
     rounds: Array.isArray(g.rounds) ? g.rounds.map(normRound).filter(Boolean) : []
@@ -270,14 +300,49 @@ function winnerOf(g) {
   if (a === b) return -1;
   return a > b ? 0 : 1;
 }
+function formatKeyFor(g) {
+  if (g.format && VP_TABLES[g.format]) return g.format;
+  const n = g.rounds.length;
+  if (n === 2) return '2';
+  if (n === 3) return '3';
+  if (n === 4) return '4';
+  return null;
+}
+function isEnded(g) { return !!g.ended || winnerOf(g) != null; }
+function victoryPoints(g) {
+  const key = formatKeyFor(g);
+  if (!key) return null;
+  const [a, b] = totals(g);
+  const diff = Math.abs(a - b);
+  const bounds = VP_TABLES[key].bounds;
+  let i = 0;
+  while (i < bounds.length && diff > bounds[i]) i++;
+  const hi = 10 + i, lo = 10 - i;
+  const tied = a === b;
+  return {
+    key, diff, tied, lead: tied ? -1 : (a > b ? 0 : 1),
+    vp: [tied ? 10 : (a > b ? hi : lo), tied ? 10 : (b > a ? hi : lo)],
+    table: VP_TABLES[key]
+  };
+}
+function formatChipsHTML(current, action) {
+  return VP_ORDER.map(k => `<button class="chip ${current === k ? 'on' : ''}" data-action="${action}" data-val="${k}">${FORMAT_LABEL[k]}</button>`).join('');
+}
 
 /* ---------- views ---------- */
 function gameCardHTML(g) {
   const [a, b] = totals(g);
   const lead = a === b ? -1 : (a > b ? 0 : 1);
-  const w = winnerOf(g);
+  const ended = isEnded(g);
+  const vp = ended ? victoryPoints(g) : null;
   const title = g.name ? esc(g.name) : `${esc(g.teams[0])} vs ${esc(g.teams[1])}`;
   const sub = g.name ? `${esc(g.teams[0])} vs ${esc(g.teams[1])} · ` : '';
+  const metaLeft = `${sub}${g.rounds.length} ${g.rounds.length === 1 ? 'mano' : 'mani'}${g.target ? ' · obiettivo ' + fmt(g.target) : ''}${g.format !== 'auto' ? ' · ' + FORMAT_LABEL[g.format] : ''}`;
+  let badge = '';
+  if (ended) {
+    const who = a === b ? 'Pari' : esc(g.teams[lead === 0 ? 0 : 1]);
+    badge = `<span class="gc-tag win">${a === b ? '🏁' : '🏆'} ${who}${vp ? ' · VP ' + vp.vp[0] + '–' + vp.vp[1] : ''}</span>`;
+  }
   return `<button class="game-card" data-action="open-game" data-id="${esc(g.id)}">
     <div class="gc-top"><span class="gc-title">${title}</span><span class="gc-date">${esc(fmtDate(g.updated))}</span></div>
     <div class="gc-score">
@@ -286,8 +351,8 @@ function gameCardHTML(g) {
       <span class="${lead === 1 ? 'lead' : ''}">${fmt(b)}</span>
     </div>
     <div class="gc-meta">
-      <span>${sub}${g.rounds.length} ${g.rounds.length === 1 ? 'mano' : 'mani'}</span>
-      ${g.target ? `<span class="gc-tag ${w != null ? 'win' : ''}">${w != null ? '🏆 ' + esc(w >= 0 ? g.teams[w] : 'Pari') + ' · ' : ''}obiettivo ${fmt(g.target)}</span>` : ''}
+      <span>${metaLeft}</span>
+      ${badge}
     </div>
   </button>`;
 }
@@ -315,6 +380,30 @@ function homeHTML() {
     <div class="bottombar"><div class="inner"><button class="btn" data-action="new-game">＋ Nuova partita</button></div></div>`;
 }
 
+function resultHTML(g, vp) {
+  const [a, b] = totals(g);
+  const lead = a === b ? -1 : (a > b ? 0 : 1);
+  const tied = a === b;
+  const diff = Math.abs(a - b);
+  let body;
+  if (vp) {
+    body = `<div class="res-vp">
+        <div class="vp-team ${vp.lead === 0 ? 'win' : ''}"><span class="nm">${esc(g.teams[0])}</span><b>${vp.vp[0]}</b></div>
+        <div class="vp-dash">–</div>
+        <div class="vp-team ${vp.lead === 1 ? 'win' : ''}"><span class="nm">${esc(g.teams[1])}</span><b>${vp.vp[1]}</b></div>
+      </div>
+      <div class="res-label">${tied ? 'Punti pari' : 'Victory Points'} · ${vp.table.title}${g.format === 'auto' ? ' (da ' + g.rounds.length + ' mani)' : ''}</div>`;
+  } else {
+    body = `<div class="res-hint">Con ${g.rounds.length} ${g.rounds.length === 1 ? 'mano' : 'mani'} la tabella non è automatica: scegli il formato (2, 3, 4 smazzate o a squadre) per ottenere i Victory Points.</div>`;
+  }
+  return `<section class="result">
+    <div class="res-head"><span>Partita conclusa</span><span>${tied ? 'Parità' : esc(g.teams[lead === 0 ? 0 : 1]) + ' avanti'}</span></div>
+    <div class="res-diff"><span>Differenza punti</span><b>${fmt(diff)}</b></div>
+    ${body}
+    <div class="chips res-chips">${formatChipsHTML(g.format, 'set-format')}</div>
+  </section>`;
+}
+
 function gameHTML() {
   const g = curGame();
   const [a, b] = totals(g);
@@ -323,6 +412,8 @@ function gameHTML() {
   const diff = Math.abs(a - b);
   const target = g.target || 0;
   const w = winnerOf(g);
+  const ended = isEnded(g);
+  const vp = ended ? victoryPoints(g) : null;
   const rounds = g.rounds;
 
   const rows = rounds.length
@@ -338,8 +429,10 @@ function gameHTML() {
     : `<div class="hands-empty">Nessuna mano ancora.<br>Tocca <b>＋ Aggiungi mano</b> per segnare i punti della prima smazzata.</div>`;
 
   let status;
-  if (w != null) {
-    status = `<span class="pill win">🏆 ${w >= 0 ? esc(g.teams[w]) + ' ha raggiunto l\'obiettivo' : 'Obiettivo raggiunto'}</span>`;
+  if (ended) {
+    status = w != null
+      ? `<span class="pill win">🏆 ${w >= 0 ? esc(g.teams[w]) + ' ha raggiunto l\'obiettivo' : 'Obiettivo raggiunto'}</span>`
+      : `<span class="pill win">🏁 Partita terminata</span>`;
   } else if (lead >= 0) {
     status = `<span class="pill">▲ ${esc(lead === 0 ? t0 : t1)} avanti di ${fmt(diff)}</span>`;
   } else {
@@ -356,7 +449,8 @@ function gameHTML() {
       <div class="sb-dash">–</div>
       <div class="sb-team ${lead === 1 ? 'lead' : ''}"><span class="nm">${esc(t1)}</span><span class="pts">${fmt(b)}</span></div>
     </section>
-    <div class="sb-meta">${status}<span class="sb-info">${rounds.length} ${rounds.length === 1 ? 'mano' : 'mani'}${target ? ' · obiettivo ' + fmt(target) : ''}</span></div>
+    <div class="sb-meta">${status}<span class="sb-info">${rounds.length} ${rounds.length === 1 ? 'mano' : 'mani'}${target ? ' · obiettivo ' + fmt(target) : ''}${g.format !== 'auto' ? ' · ' + FORMAT_LABEL[g.format] : ''}</span></div>
+    ${ended ? resultHTML(g, vp) : ''}
     <div class="hands-head"><span></span><span>${esc(t0)}</span><span class="r">${esc(t1)}</span></div>
     <section class="hands">${rows}</section>
     <div class="bottombar"><div class="inner"><button class="btn" data-action="add-round">＋ Aggiungi mano</button></div></div>`;
@@ -389,6 +483,18 @@ function newGameSheet() {
         <div class="frow"><label for="ng-name">Nome</label><input id="ng-name" class="txt" type="text" maxlength="32" placeholder="Opzionale" autocomplete="off"></div>
       </div>
       <div class="tblock">
+        <h3>Formato</h3>
+        <input type="hidden" id="ng-format" value="auto">
+        <div class="chips">
+          <button class="chip on" data-action="ng-format" data-val="auto">Auto</button>
+          <button class="chip" data-action="ng-format" data-val="2">2 smazzate</button>
+          <button class="chip" data-action="ng-format" data-val="3">3 smazzate</button>
+          <button class="chip" data-action="ng-format" data-val="4">4 smazzate</button>
+          <button class="chip" data-action="ng-format" data-val="squadre">A squadre</button>
+        </div>
+        <p class="fmt-hint">Auto: la tabella dei Victory Points si sceglie dal numero di mani giocate (2, 3 o 4).</p>
+      </div>
+      <div class="tblock">
         <h3>Obiettivo</h3>
         <div class="frow"><label for="ng-target">Punti</label><input id="ng-target" type="number" inputmode="numeric" step="5" min="0" value="1000" onfocus="this.select()"></div>
         <div class="chips">
@@ -419,9 +525,17 @@ function renameSheet() {
 function menuSheet() {
   const g = curGame();
   if (!g) return '';
+  const manualEnd = !g.target
+    ? `<button class="menu-item" data-action="toggle-ended">${g.ended ? '↩ Riapri partita' : '🏁 Termina partita'}</button>`
+    : '';
   return sheetWrap(`<div class="sheet" role="dialog" aria-modal="true" aria-label="Menu partita">
     <div class="sheet-head"><h2>Partita</h2><button class="iconbtn" data-action="close-sheet" aria-label="Chiudi">✕</button></div>
     <div class="sheet-body menu">
+      <div class="tblock">
+        <h3>Formato (Victory Points)</h3>
+        <div class="chips">${formatChipsHTML(g.format, 'set-format')}</div>
+      </div>
+      ${manualEnd}
       <button class="menu-item" data-action="open-rename">✏️ Rinomina partita</button>
       <button class="menu-item" data-action="reset-rounds">↺ Azzera mani (mantieni le squadre)</button>
       <button class="menu-item danger" data-action="delete-game">🗑 Elimina partita</button>
@@ -533,8 +647,10 @@ function createGame() {
   const name = ((($('#ng-name') || {}).value) || '').trim().slice(0, 32);
   let target = Math.round(parseNum(($('#ng-target') || {}).value));
   if (!isFinite(target) || target < 0) target = 0;
+  const fmtVal = (($('#ng-format') || {}).value) || 'auto';
+  const format = VP_TABLES[fmtVal] ? fmtVal : 'auto';
   const now = Date.now();
-  const g = normGame({ id: uid(), name, teams: [t0, t1], target, created: now, updated: now, rounds: [] });
+  const g = normGame({ id: uid(), name, teams: [t0, t1], target, format, ended: false, created: now, updated: now, rounds: [] });
   state.games.push(g);
   save();
   ui.gameId = g.id; ui.view = 'game'; ui.sheet = null; ui.draft = null;
@@ -730,6 +846,30 @@ document.addEventListener('click', e => {
     case 'ng-target': {
       const inp = $('#ng-target');
       if (inp) inp.value = parseNum(el.dataset.val);
+      break;
+    }
+    case 'ng-format': {
+      const inp = $('#ng-format');
+      if (inp) inp.value = el.dataset.val;
+      const wrap = el.parentElement;
+      if (wrap) Array.from(wrap.children).forEach(c => c.classList.toggle('on', c === el));
+      break;
+    }
+    case 'set-format': {
+      if (!g) break;
+      g.format = VP_TABLES[el.dataset.val] ? el.dataset.val : 'auto';
+      g.updated = Date.now();
+      save();
+      render(true);
+      break;
+    }
+    case 'toggle-ended': {
+      if (!g) break;
+      g.ended = !g.ended;
+      g.updated = Date.now();
+      save();
+      ui.sheet = null;
+      render(true);
       break;
     }
     case 'new-create':
