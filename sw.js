@@ -1,5 +1,5 @@
 /* Service worker di Burraco — Segnapunti: app shell offline con network-first sulla navigazione. */
-const CACHE = 'burraco-score-v1';
+const CACHE = 'burraco-score-v2';
 const ASSETS = [
   './',
   './index.html',
