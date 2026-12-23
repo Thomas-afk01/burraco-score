@@ -1,0 +1,797 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b2a22">
+<meta name="description" content="Segnapunti per il Burraco: segna punti base (burraco e chiusura) e punti carte, calcola i totali e salva più partite. Funziona offline.">
+<title>Burraco — Segnapunti</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Burraco">
+<style>
+:root{
+  --bg:#0b2a22; --bg2:#0f362c; --surface:#123f33; --surface2:#174a3c;
+  --line:rgba(255,255,255,.09);
+  --text:#f4eedd; --muted:#9fb8ae; --gold:#e9b949; --green:#5bd18b; --red:#ef6b5b;
+  --radius:18px;
+  --safe-b:env(safe-area-inset-bottom, 0px);
+  --font:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+html,body{margin:0; padding:0}
+body{
+  min-height:100dvh;
+  background:radial-gradient(1200px 620px at 50% -10%, #16513f 0%, var(--bg) 58%) fixed, var(--bg);
+  color:var(--text); font-family:var(--font); font-size:16px; line-height:1.35;
+  overscroll-behavior-y:none;
+}
+button{font:inherit; color:inherit; cursor:pointer; border:0; background:none; padding:0}
+input{font:inherit; color:inherit}
+input[type=number]{appearance:textfield; -moz-appearance:textfield}
+input[type=number]::-webkit-outer-spin-button,
+input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none; margin:0}
+::placeholder{color:rgba(159,184,174,.55)}
+:focus-visible{outline:2px solid var(--gold); outline-offset:2px}
+#app{min-height:100dvh; max-width:640px; margin:0 auto; display:flex; flex-direction:column}
+
+/* ---------- home ---------- */
+.hero{padding:26px 18px 6px}
+.brand{display:inline-flex; align-items:center; gap:8px; font-size:12.5px; letter-spacing:.18em; text-transform:uppercase; color:var(--gold); font-weight:700}
+.brand .suit{font-size:16px; letter-spacing:0}
+.hero h1{font-size:32px; line-height:1.05; margin:6px 0 6px; letter-spacing:-.02em}
+.hero-sub{margin:0; color:var(--muted); font-size:14.5px; max-width:36ch}
+.list{display:grid; gap:10px; padding:14px 14px 10px}
+.game-card{
+  display:flex; flex-direction:column; gap:8px; width:100%; text-align:left;
+  background:linear-gradient(180deg, var(--surface2), var(--surface));
+  border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px;
+  transition:transform .08s ease;
+}
+.game-card:active{transform:scale(.985)}
+.gc-top{display:flex; justify-content:space-between; align-items:baseline; gap:10px}
+.gc-title{font-weight:700; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.gc-date{font-size:12px; color:var(--muted); flex:none}
+.gc-score{display:flex; align-items:baseline; gap:8px; font-size:34px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1.05; letter-spacing:-.01em}
+.gc-score .lead{color:var(--gold)}
+.gc-dash{color:var(--muted); font-weight:500; font-size:24px}
+.gc-meta{display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:12.5px; color:var(--muted); flex-wrap:wrap}
+.gc-tag{background:var(--surface2); border:1px solid var(--line); padding:2px 9px; border-radius:999px; white-space:nowrap}
+.gc-tag.win{color:#0f2a20; background:var(--gold); border-color:transparent; font-weight:700}
+.empty{margin:22px 6px; text-align:center; padding:34px 18px; border:1px dashed var(--line); border-radius:var(--radius); color:var(--muted)}
+.empty-ico{font-size:38px; opacity:.9}
+.empty-t{color:var(--text); font-weight:700; font-size:17px; margin:10px 0 4px}
+.empty-s{font-size:14px; margin:0}
+.home-foot{display:flex; justify-content:center; gap:14px; padding:0 14px 122px; margin-top:auto}
+.linkbtn{font-size:13px; color:var(--muted); padding:10px 6px; text-decoration:underline; text-decoration-color:rgba(255,255,255,.2); text-underline-offset:3px}
+
+/* ---------- topbar / scoreboard ---------- */
+.topbar{
+  position:sticky; top:0; z-index:10; display:flex; align-items:center; gap:8px;
+  padding:8px 10px; border-bottom:1px solid var(--line);
+  background:rgba(11,42,34,.9); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+}
+.topbar h1{flex:1; margin:0; font-size:18px; font-weight:700; letter-spacing:.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:center}
+.iconbtn{width:44px; height:44px; flex:none; display:grid; place-items:center; border-radius:14px; font-size:24px; line-height:1}
+.iconbtn:active{background:var(--surface)}
+.scoreboard{display:grid; grid-template-columns:1fr auto 1fr; align-items:end; gap:4px; padding:20px 16px 4px; text-align:center}
+.sb-team{min-width:0; display:flex; flex-direction:column; align-items:center; gap:6px}
+.sb-team .nm{font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); font-weight:700; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.sb-team .pts{font-size:clamp(34px, 11vw, 46px); font-weight:800; font-variant-numeric:tabular-nums; line-height:1; letter-spacing:-.02em}
+.sb-team.lead .pts, .sb-team.lead .nm{color:var(--gold)}
+.sb-dash{font-size:24px; color:var(--muted); padding-bottom:8px}
+.sb-meta{display:flex; flex-direction:column; align-items:center; gap:6px; padding:6px 16px 14px}
+.pill{font-size:13px; font-weight:600; padding:5px 12px; border-radius:999px; background:var(--surface); border:1px solid var(--line)}
+.pill.win{background:rgba(233,185,73,.14); border-color:rgba(233,185,73,.45); color:var(--gold)}
+.sb-info{font-size:12.5px; color:var(--muted)}
+
+/* ---------- hands ---------- */
+.hands-head{display:grid; grid-template-columns:30px 1fr 1fr; gap:8px; padding:0 26px 6px; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); font-weight:700}
+.hands-head .r{text-align:right}
+.hands{display:grid; gap:8px; padding:0 14px 122px}
+.hand{display:grid; grid-template-columns:30px 1fr 1fr; align-items:center; gap:8px; width:100%; text-align:left; background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:11px 12px}
+.hand:active{background:var(--surface2)}
+.hand .n{font-size:12.5px; color:var(--muted); font-weight:600; font-variant-numeric:tabular-nums}
+.hand .t{display:flex; flex-direction:column; min-width:0}
+.hand .t.r{text-align:right; align-items:flex-end}
+.hand .t b{font-size:19px; font-variant-numeric:tabular-nums; line-height:1.15}
+.hand .t small{font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%}
+.hands-empty{margin:8px 0; padding:28px 16px; text-align:center; border:1px dashed var(--line); border-radius:14px; color:var(--muted); font-size:14px; line-height:1.5}
+
+/* ---------- buttons / bottom bar ---------- */
+.bottombar{position:fixed; left:0; right:0; bottom:0; z-index:20; display:flex; justify-content:center; padding:10px 14px calc(10px + var(--safe-b)); background:linear-gradient(to top, rgba(11,42,34,.99) 45%, rgba(11,42,34,0)); pointer-events:none}
+.bottombar .inner{width:100%; max-width:612px; display:flex; gap:10px; pointer-events:auto}
+.btn{flex:1; min-height:54px; padding:0 16px; border-radius:16px; background:var(--gold); color:#132b22; font-weight:800; font-size:17px; letter-spacing:.01em; display:flex; align-items:center; justify-content:center; gap:6px}
+.btn:active{filter:brightness(.93)}
+.btn.secondary{background:var(--surface2); color:var(--text); border:1px solid var(--line); font-weight:700}
+.btn.danger{background:rgba(239,107,91,.14); color:var(--red); border:1px solid rgba(239,107,91,.35); font-weight:700; flex:0 0 34%}
+
+/* ---------- sheets ---------- */
+.sheet-wrap{position:fixed; inset:0; z-index:40; display:flex; flex-direction:column; justify-content:flex-end; align-items:center}
+.backdrop{position:absolute; inset:0; background:rgba(3,14,11,.62)}
+.sheet{position:relative; z-index:1; display:flex; flex-direction:column; width:100%; max-width:640px; max-height:93dvh; background:#0e3329; border-top:1px solid var(--line); border-radius:22px 22px 0 0; box-shadow:0 -18px 50px rgba(0,0,0,.45); animation:up .2s ease}
+@keyframes up{from{transform:translateY(26px); opacity:.5} to{transform:none; opacity:1}}
+.sheet-head{display:flex; align-items:center; gap:8px; padding:12px 12px 6px 18px}
+.sheet-head h2{flex:1; margin:0; font-size:19px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.sheet-body{overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; padding:4px 16px 14px}
+.sheet-foot{display:flex; gap:10px; padding:10px 16px calc(12px + var(--safe-b)); border-top:1px solid var(--line); background:#0e3329}
+.sheet-foot.col{flex-direction:column; align-items:stretch; gap:10px}
+.row2{display:flex; gap:10px}
+.hint{font-size:12.5px; color:var(--muted); margin:8px 2px 0; line-height:1.45}
+.tblock{background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:12px 14px 14px; margin-top:12px}
+.tblock h3{margin:0 0 4px; font-size:13px; letter-spacing:.1em; text-transform:uppercase; color:var(--gold); font-weight:700}
+.frow{display:flex; align-items:center; gap:8px; margin-top:10px}
+.frow label{flex:none; width:92px; font-size:14px; color:var(--muted)}
+.frow input[type=number]{flex:1; min-width:0; height:48px; padding:0 12px; border-radius:12px; background:#0b2b23; border:1px solid var(--line); font-size:20px; font-weight:700; font-variant-numeric:tabular-nums; text-align:right}
+.frow input.txt{flex:1; min-width:0; height:48px; padding:0 12px; border-radius:12px; background:#0b2b23; border:1px solid var(--line); font-size:16px; font-weight:600; text-align:left}
+.mini{flex:none; width:48px; height:48px; border-radius:12px; background:var(--surface2); border:1px solid var(--line); font-size:19px; font-weight:700; display:grid; place-items:center}
+.mini:active{background:#1e5946}
+.chips{display:flex; flex-wrap:wrap; gap:6px; margin-top:8px}
+.chip{height:36px; padding:0 12px; border-radius:999px; background:var(--surface2); border:1px solid var(--line); font-size:13px; font-weight:600; white-space:nowrap; display:inline-flex; align-items:center}
+.chip:active{background:#1e5946}
+.chip.calcopen{display:flex; justify-content:center; width:100%; height:42px; margin-top:10px; border-radius:12px; border-style:dashed; color:var(--muted); font-weight:600}
+.block-total{display:flex; justify-content:space-between; align-items:baseline; margin-top:12px; padding-top:10px; border-top:1px dashed var(--line); font-size:14px; color:var(--muted)}
+.block-total b{font-size:23px; color:var(--text); font-variant-numeric:tabular-nums}
+
+/* ---------- card calculator ---------- */
+.calc-sec{margin-top:14px}
+.calc-sec h3{margin:0 0 2px; font-size:12.5px; letter-spacing:.09em; text-transform:uppercase; color:var(--muted); font-weight:700; display:flex; gap:6px; align-items:center}
+.calc-sec h3 .plus{color:var(--green); font-size:15px}
+.calc-sec h3 .minus{color:var(--red); font-size:15px}
+.crow{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:7px 0; border-bottom:1px solid var(--line)}
+.cl{display:flex; flex-direction:column; min-width:0}
+.cl b{font-size:15px; font-weight:600}
+.cl small{font-size:11.5px; color:var(--muted)}
+.stepper{display:flex; align-items:center; gap:6px; flex:none}
+.stepper button{width:42px; height:42px; border-radius:12px; background:var(--surface2); border:1px solid var(--line); font-size:20px; font-weight:700; display:grid; place-items:center}
+.stepper button:active{background:#1e5946}
+.stepper input{width:46px; height:42px; padding:0; text-align:center; background:#0b2b23; border:1px solid var(--line); border-radius:12px; font-size:17px; font-weight:700; font-variant-numeric:tabular-nums}
+.pozz{display:flex; justify-content:space-between; align-items:center; gap:10px; width:100%; margin-top:14px; padding:14px; border-radius:14px; background:var(--surface); border:1px solid var(--line); font-size:15px; font-weight:600}
+.pozz b{color:var(--muted); font-variant-numeric:tabular-nums}
+.pozz.on{background:rgba(239,107,91,.14); border-color:rgba(239,107,91,.5)}
+.pozz.on b{color:var(--red)}
+.calc-total{display:flex; justify-content:space-between; align-items:baseline; font-size:14px; color:var(--muted)}
+.calc-total b{font-size:26px; color:var(--text); font-variant-numeric:tabular-nums}
+
+/* ---------- menu ---------- */
+.menu{display:grid; gap:8px; padding-top:8px; padding-bottom:calc(16px + var(--safe-b))}
+.menu-item{width:100%; text-align:left; padding:16px 14px; border-radius:14px; background:var(--surface); border:1px solid var(--line); font-size:16px; font-weight:600}
+.menu-item:active{background:var(--surface2)}
+.menu-item.danger{color:var(--red); border-color:rgba(239,107,91,.3)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(() => {
+'use strict';
+
+const KEY = 'burraco-score/v1';
+const CARD_ROWS = [
+  { l: 'Jolly', s: 'mattacchione', v: 30 },
+  { l: 'Pinella (2)', s: 'matta', v: 20 },
+  { l: 'Asso', s: '', v: 15 },
+  { l: 'Figure e carte alte', s: '8 · 9 · 10 · J · Q · K', v: 10 },
+  { l: 'Carte basse', s: '3 · 4 · 5 · 6 · 7', v: 5 }
+];
+const BASE_CHIPS = [
+  { l: 'Pulito +200', v: 200 },
+  { l: 'Semipulito +150', v: 150 },
+  { l: 'Sporco +100', v: 100 },
+  { l: 'Chiusura +100', v: 100 }
+];
+
+const nf = new Intl.NumberFormat('it-IT');
+const fmt = n => nf.format(Math.round(+n || 0));
+
+let state = { games: [] };
+let ui = { view: 'home', gameId: null, sheet: null, editIdx: null, draft: null, calcTeam: 0, calc: null };
+
+/* ---------- helpers ---------- */
+function $(sel, root) { return (root || document).querySelector(sel); }
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function parseNum(v) {
+  if (v == null) return 0;
+  const s = String(v).replace(',', '.').replace(/[^\d.\-+]/g, '');
+  const n = parseFloat(s);
+  return isFinite(n) ? n : 0;
+}
+function blankCalc() { return { pos: [0, 0, 0, 0, 0], neg: [0, 0, 0, 0, 0], pozzetto: false }; }
+function cloneCalc(c) {
+  const b = blankCalc();
+  if (c) {
+    b.pos = CARD_ROWS.map((_, i) => Math.max(0, Math.round(+((c.pos && c.pos[i]) || 0))));
+    b.neg = CARD_ROWS.map((_, i) => Math.max(0, Math.round(+((c.neg && c.neg[i]) || 0))));
+    b.pozzetto = !!c.pozzetto;
+  }
+  return b;
+}
+function calcTotal(c) {
+  if (!c) return 0;
+  let s = 0;
+  for (let i = 0; i < CARD_ROWS.length; i++) s += ((c.pos[i] || 0) - (c.neg[i] || 0)) * CARD_ROWS[i].v;
+  if (c.pozzetto) s -= 100;
+  return s;
+}
+function fmtDate(ts) {
+  const d = new Date(ts || Date.now());
+  const o = { day: 'numeric', month: 'short' };
+  if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric';
+  return d.toLocaleDateString('it-IT', o);
+}
+
+/* ---------- persistence ---------- */
+function normRound(r) {
+  if (!r) return null;
+  const pair = a => [Math.round(parseNum(a && a[0])), Math.round(parseNum(a && a[1]))];
+  const calc = Array.isArray(r.calc) ? [r.calc[0] ? cloneCalc(r.calc[0]) : null, r.calc[1] ? cloneCalc(r.calc[1]) : null] : [null, null];
+  return { id: String(r.id || uid()), base: pair(r.base), cards: pair(r.cards), calc, ts: r.ts || Date.now() };
+}
+function normGame(g) {
+  return {
+    id: String(g.id || uid()),
+    name: String(g.name || ''),
+    teams: [String((g.teams && g.teams[0]) || 'Noi'), String((g.teams && g.teams[1]) || 'Loro')],
+    target: Math.max(0, Math.round(parseNum(g.target))),
+    created: g.created || Date.now(),
+    updated: g.updated || Date.now(),
+    rounds: Array.isArray(g.rounds) ? g.rounds.map(normRound).filter(Boolean) : []
+  };
+}
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    if (d && Array.isArray(d.games)) state.games = d.games.filter(Boolean).map(normGame);
+  } catch (e) { console.warn('load', e); }
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify({ v: 1, games: state.games })); }
+  catch (e) { console.warn('save', e); alert('Impossibile salvare: memoria del browser piena o bloccata.'); }
+}
+function curGame() { return state.games.find(g => g.id === ui.gameId) || null; }
+function totals(g) {
+  const t = [0, 0];
+  for (const r of g.rounds) for (let i = 0; i < 2; i++) t[i] += r.base[i] + r.cards[i];
+  return t;
+}
+function winnerOf(g) {
+  const [a, b] = totals(g);
+  if (!g.target || Math.max(a, b) < g.target) return null;
+  if (a === b) return -1;
+  return a > b ? 0 : 1;
+}
+
+/* ---------- views ---------- */
+function gameCardHTML(g) {
+  const [a, b] = totals(g);
+  const lead = a === b ? -1 : (a > b ? 0 : 1);
+  const w = winnerOf(g);
+  const title = g.name ? esc(g.name) : `${esc(g.teams[0])} vs ${esc(g.teams[1])}`;
+  const sub = g.name ? `${esc(g.teams[0])} vs ${esc(g.teams[1])} · ` : '';
+  return `<button class="game-card" data-action="open-game" data-id="${esc(g.id)}">
+    <div class="gc-top"><span class="gc-title">${title}</span><span class="gc-date">${esc(fmtDate(g.updated))}</span></div>
+    <div class="gc-score">
+      <span class="${lead === 0 ? 'lead' : ''}">${fmt(a)}</span>
+      <span class="gc-dash">–</span>
+      <span class="${lead === 1 ? 'lead' : ''}">${fmt(b)}</span>
+    </div>
+    <div class="gc-meta">
+      <span>${sub}${g.rounds.length} ${g.rounds.length === 1 ? 'mano' : 'mani'}</span>
+      ${g.target ? `<span class="gc-tag ${w != null ? 'win' : ''}">${w != null ? '🏆 ' + esc(w >= 0 ? g.teams[w] : 'Pari') + ' · ' : ''}obiettivo ${fmt(g.target)}</span>` : ''}
+    </div>
+  </button>`;
+}
+
+function homeHTML() {
+  const games = state.games.slice().sort((x, y) => (y.updated || 0) - (x.updated || 0));
+  const list = games.length
+    ? games.map(gameCardHTML).join('')
+    : `<div class="empty">
+        <div class="empty-ico">🃏</div>
+        <p class="empty-t">Nessuna partita salvata</p>
+        <p class="empty-s">Tocca <b>＋ Nuova partita</b> per iniziare a segnare i punti.</p>
+      </div>`;
+  return `<header class="hero">
+      <div class="brand"><span class="suit">♣</span><span>Burraco</span></div>
+      <h1>Segnapunti</h1>
+      <p class="hero-sub">Partite, mani, punti base e punti carte: i totali si calcolano da soli.</p>
+    </header>
+    <div class="list">${list}</div>
+    <footer class="home-foot">
+      <button class="linkbtn" data-action="export">↓ Esporta backup</button>
+      <button class="linkbtn" data-action="import">↑ Importa backup</button>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+    </footer>
+    <div class="bottombar"><div class="inner"><button class="btn" data-action="new-game">＋ Nuova partita</button></div></div>`;
+}
+
+function gameHTML() {
+  const g = curGame();
+  const [a, b] = totals(g);
+  const [t0, t1] = g.teams;
+  const lead = a === b ? -1 : (a > b ? 0 : 1);
+  const diff = Math.abs(a - b);
+  const target = g.target || 0;
+  const w = winnerOf(g);
+  const rounds = g.rounds;
+
+  const rows = rounds.length
+    ? rounds.map((r, i) => {
+        const s0 = r.base[0] + r.cards[0];
+        const s1 = r.base[1] + r.cards[1];
+        return `<button class="hand" data-action="edit-round" data-idx="${i}">
+          <span class="n">${i + 1}</span>
+          <span class="t"><b>${fmt(s0)}</b><small>base ${fmt(r.base[0])} · carte ${fmt(r.cards[0])}</small></span>
+          <span class="t r"><b>${fmt(s1)}</b><small>base ${fmt(r.base[1])} · carte ${fmt(r.cards[1])}</small></span>
+        </button>`;
+      }).join('')
+    : `<div class="hands-empty">Nessuna mano ancora.<br>Tocca <b>＋ Aggiungi mano</b> per segnare i punti della prima smazzata.</div>`;
+
+  let status;
+  if (w != null) {
+    status = `<span class="pill win">🏆 ${w >= 0 ? esc(g.teams[w]) + ' ha raggiunto l\'obiettivo' : 'Obiettivo raggiunto'}</span>`;
+  } else if (lead >= 0) {
+    status = `<span class="pill">▲ ${esc(lead === 0 ? t0 : t1)} avanti di ${fmt(diff)}</span>`;
+  } else {
+    status = `<span class="pill">Parità</span>`;
+  }
+
+  return `<header class="topbar">
+      <button class="iconbtn" data-action="back" aria-label="Indietro">‹</button>
+      <h1>${g.name ? esc(g.name) : 'Partita'}</h1>
+      <button class="iconbtn" data-action="menu" aria-label="Menu partita">⋯</button>
+    </header>
+    <section class="scoreboard">
+      <div class="sb-team ${lead === 0 ? 'lead' : ''}"><span class="nm">${esc(t0)}</span><span class="pts">${fmt(a)}</span></div>
+      <div class="sb-dash">–</div>
+      <div class="sb-team ${lead === 1 ? 'lead' : ''}"><span class="nm">${esc(t1)}</span><span class="pts">${fmt(b)}</span></div>
+    </section>
+    <div class="sb-meta">${status}<span class="sb-info">${rounds.length} ${rounds.length === 1 ? 'mano' : 'mani'}${target ? ' · obiettivo ' + fmt(target) : ''}</span></div>
+    <div class="hands-head"><span></span><span>${esc(t0)}</span><span class="r">${esc(t1)}</span></div>
+    <section class="hands">${rows}</section>
+    <div class="bottombar"><div class="inner"><button class="btn" data-action="add-round">＋ Aggiungi mano</button></div></div>`;
+}
+
+/* ---------- sheets ---------- */
+function sheetWrap(inner) {
+  return `<div class="sheet-wrap"><div class="backdrop" data-action="close-sheet"></div>${inner}</div>`;
+}
+function sheetHTML() {
+  if (ui.sheet === 'new') return newGameSheet();
+  if (ui.sheet === 'hand') return handSheet();
+  if (ui.sheet === 'calc') return calcSheet();
+  if (ui.sheet === 'menu') return menuSheet();
+  if (ui.sheet === 'rename') return renameSheet();
+  return '';
+}
+
+function newGameSheet() {
+  return sheetWrap(`<div class="sheet" role="dialog" aria-modal="true" aria-label="Nuova partita">
+    <div class="sheet-head"><h2>Nuova partita</h2><button class="iconbtn" data-action="close-sheet" aria-label="Chiudi">✕</button></div>
+    <div class="sheet-body">
+      <div class="tblock">
+        <h3>Squadre</h3>
+        <div class="frow"><label for="ng-t0">Squadra 1</label><input id="ng-t0" class="txt" type="text" maxlength="18" value="Noi" autocomplete="off" onfocus="this.select()"></div>
+        <div class="frow"><label for="ng-t1">Squadra 2</label><input id="ng-t1" class="txt" type="text" maxlength="18" value="Loro" autocomplete="off" onfocus="this.select()"></div>
+      </div>
+      <div class="tblock">
+        <h3>Partita</h3>
+        <div class="frow"><label for="ng-name">Nome</label><input id="ng-name" class="txt" type="text" maxlength="32" placeholder="Opzionale" autocomplete="off"></div>
+      </div>
+      <div class="tblock">
+        <h3>Obiettivo</h3>
+        <div class="frow"><label for="ng-target">Punti</label><input id="ng-target" type="number" inputmode="numeric" step="5" min="0" value="1000" onfocus="this.select()"></div>
+        <div class="chips">
+          <button class="chip" data-action="ng-target" data-val="1000">1000</button>
+          <button class="chip" data-action="ng-target" data-val="2000">2000</button>
+          <button class="chip" data-action="ng-target" data-val="0">Nessuno</button>
+        </div>
+      </div>
+    </div>
+    <div class="sheet-foot"><button class="btn" data-action="new-create">Inizia partita</button></div>
+  </div>`);
+}
+
+function renameSheet() {
+  const g = curGame();
+  if (!g) return '';
+  return sheetWrap(`<div class="sheet" role="dialog" aria-modal="true" aria-label="Rinomina partita">
+    <div class="sheet-head"><h2>Rinomina partita</h2><button class="iconbtn" data-action="close-sheet" aria-label="Chiudi">✕</button></div>
+    <div class="sheet-body">
+      <div class="tblock">
+        <div class="frow"><label for="rn-name">Nome</label><input id="rn-name" class="txt" type="text" maxlength="32" value="${esc(g.name)}" placeholder="Es. Serata del venerdì" autocomplete="off" onfocus="this.select()"></div>
+      </div>
+    </div>
+    <div class="sheet-foot"><button class="btn" data-action="rename-save">Salva nome</button></div>
+  </div>`);
+}
+
+function menuSheet() {
+  const g = curGame();
+  if (!g) return '';
+  return sheetWrap(`<div class="sheet" role="dialog" aria-modal="true" aria-label="Menu partita">
+    <div class="sheet-head"><h2>Partita</h2><button class="iconbtn" data-action="close-sheet" aria-label="Chiudi">✕</button></div>
+    <div class="sheet-body menu">
+      <button class="menu-item" data-action="open-rename">✏️ Rinomina partita</button>
+      <button class="menu-item" data-action="reset-rounds">↺ Azzera mani (mantieni le squadre)</button>
+      <button class="menu-item danger" data-action="delete-game">🗑 Elimina partita</button>
+    </div>
+  </div>`);
+}
+
+function handSheet() {
+  const g = curGame();
+  const d = ui.draft;
+  if (!g || !d) return '';
+  const editing = ui.editIdx != null && g.rounds[ui.editIdx];
+  const handNo = editing ? ui.editIdx + 1 : g.rounds.length + 1;
+  const block = t => `
+    <div class="tblock">
+      <h3>${esc(g.teams[t])}</h3>
+      <div class="frow">
+        <label for="hbase${t}">Punti base</label>
+        <input id="hbase${t}" type="number" inputmode="numeric" step="50" data-bind="hand" data-field="base" data-team="${t}" value="${d.base[t]}" onfocus="this.select()">
+      </div>
+      <div class="chips">${BASE_CHIPS.map(c => `<button class="chip" data-action="chip" data-team="${t}" data-val="${c.v}">${c.l}</button>`).join('')}</div>
+      <div class="frow">
+        <label for="hcards${t}">Punti carte</label>
+        <input id="hcards${t}" type="number" inputmode="numeric" step="5" data-bind="hand" data-field="cards" data-team="${t}" value="${d.cards[t]}" onfocus="this.select()">
+        <button class="mini" data-action="toggle-sign" data-team="${t}" aria-label="Cambia segno">±</button>
+      </div>
+      <button class="chip calcopen" data-action="calc" data-team="${t}">🧮 Conteggio carte</button>
+      <div class="block-total"><span>Totale mano</span><b id="htot${t}">${fmt(d.base[t] + d.cards[t])}</b></div>
+    </div>`;
+  return sheetWrap(`<div class="sheet" role="dialog" aria-modal="true" aria-label="Mano">
+    <div class="sheet-head"><h2>${editing ? 'Mano ' + handNo : 'Nuova mano' + (g.rounds.length ? ' ' + handNo : '')}</h2><button class="iconbtn" data-action="close-sheet" aria-label="Chiudi">✕</button></div>
+    <div class="sheet-body">
+      <p class="hint">Punti base: burraco (pulito 200 · semipulito 150 · sporco 100) e chiusura (100). Punti carte: carte calate meno quelle rimaste in mano (e l'eventuale pozzetto non preso).</p>
+      ${block(0)}${block(1)}
+    </div>
+    <div class="sheet-foot">
+      ${editing ? `<button class="btn danger" data-action="hand-delete">Elimina</button>` : ''}
+      <button class="btn" data-action="hand-save">Salva mano</button>
+    </div>
+  </div>`);
+}
+
+function calcSheet() {
+  const g = curGame();
+  const c = ui.calc;
+  if (!g || !ui.draft || !c) return '';
+  const t = ui.calcTeam;
+  const rows = kind => CARD_ROWS.map((cr, i) => `
+    <div class="crow">
+      <div class="cl"><b>${cr.l}</b><small>${cr.v} pt${cr.s ? ' · ' + cr.s : ''}</small></div>
+      <div class="stepper">
+        <button data-action="calc-dec" data-kind="${kind}" data-idx="${i}" aria-label="Meno">−</button>
+        <input type="number" inputmode="numeric" min="0" max="99" data-bind="calc" data-kind="${kind}" data-idx="${i}" value="${c[kind][i]}" onfocus="this.select()">
+        <button data-action="calc-inc" data-kind="${kind}" data-idx="${i}" aria-label="Più">+</button>
+      </div>
+    </div>`).join('');
+  return sheetWrap(`<div class="sheet" role="dialog" aria-modal="true" aria-label="Conteggio carte">
+    <div class="sheet-head"><h2>Conteggio carte · ${esc(g.teams[t])}</h2><button class="iconbtn" data-action="calc-close" aria-label="Chiudi">✕</button></div>
+    <div class="sheet-body">
+      <div class="calc-sec"><h3>Carte calate <span class="plus">+</span></h3>${rows('pos')}</div>
+      <div class="calc-sec"><h3>Carte rimaste in mano <span class="minus">−</span></h3>${rows('neg')}</div>
+      <button class="pozz ${c.pozzetto ? 'on' : ''}" data-action="pozzetto"><span>Pozzetto non preso</span><b>−100</b></button>
+    </div>
+    <div class="sheet-foot col">
+      <div class="calc-total"><span>Punti carte</span><b id="calcTotal">${fmt(calcTotal(c))}</b></div>
+      <div class="row2">
+        <button class="btn secondary" data-action="calc-close">Annulla</button>
+        <button class="btn" data-action="calc-apply">Usa valore</button>
+      </div>
+    </div>
+  </div>`);
+}
+
+/* ---------- render ---------- */
+function render(keepScroll) {
+  const y = window.scrollY || 0;
+  if (ui.view === 'game' && !curGame()) { ui.view = 'home'; ui.gameId = null; }
+  const app = document.getElementById('app');
+  app.innerHTML = (ui.view === 'game' ? gameHTML() : homeHTML()) + sheetHTML();
+  window.scrollTo(0, keepScroll ? y : 0);
+}
+
+/* ---------- draft / calc updates ---------- */
+function syncDraftFromDom() {
+  if (!ui.draft) return;
+  for (let t = 0; t < 2; t++) {
+    const b = $('#hbase' + t), c = $('#hcards' + t);
+    if (b) ui.draft.base[t] = parseNum(b.value);
+    if (c) ui.draft.cards[t] = parseNum(c.value);
+  }
+}
+function updateHandTotals() {
+  if (!ui.draft) return;
+  for (let t = 0; t < 2; t++) {
+    const el = $('#htot' + t);
+    if (el) el.textContent = fmt((ui.draft.base[t] || 0) + (ui.draft.cards[t] || 0));
+  }
+}
+function updateCalcSummary() {
+  if (!ui.calc) return;
+  const el = $('#calcTotal');
+  if (el) el.textContent = fmt(calcTotal(ui.calc));
+}
+
+/* ---------- mutations ---------- */
+function createGame() {
+  const t0 = ((($('#ng-t0') || {}).value) || '').trim().slice(0, 18) || 'Noi';
+  const t1 = ((($('#ng-t1') || {}).value) || '').trim().slice(0, 18) || 'Loro';
+  const name = ((($('#ng-name') || {}).value) || '').trim().slice(0, 32);
+  let target = Math.round(parseNum(($('#ng-target') || {}).value));
+  if (!isFinite(target) || target < 0) target = 0;
+  const now = Date.now();
+  const g = normGame({ id: uid(), name, teams: [t0, t1], target, created: now, updated: now, rounds: [] });
+  state.games.push(g);
+  save();
+  ui.gameId = g.id; ui.view = 'game'; ui.sheet = null; ui.draft = null;
+  render();
+}
+
+function saveHand() {
+  const g = curGame();
+  if (!g || !ui.draft) return;
+  syncDraftFromDom();
+  const editing = ui.editIdx != null && g.rounds[ui.editIdx];
+  const round = {
+    id: editing ? g.rounds[ui.editIdx].id : uid(),
+    base: ui.draft.base.map(v => Math.round(parseNum(v))),
+    cards: ui.draft.cards.map(v => Math.round(parseNum(v))),
+    calc: [ui.draft.calc[0] ? cloneCalc(ui.draft.calc[0]) : null, ui.draft.calc[1] ? cloneCalc(ui.draft.calc[1]) : null],
+    ts: Date.now()
+  };
+  if (editing) g.rounds[ui.editIdx] = round; else g.rounds.push(round);
+  g.updated = Date.now();
+  save();
+  ui.sheet = null; ui.draft = null; ui.editIdx = null;
+  render(true);
+}
+
+function exportData() {
+  const data = JSON.stringify({ app: 'burraco-score', v: 1, exported: new Date().toISOString(), games: state.games }, null, 2);
+  const blob = new Blob([data], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const d = new Date();
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `burraco-backup-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+
+function importFile(file, inp) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const d = JSON.parse(String(reader.result));
+      const games = Array.isArray(d) ? d : (d && Array.isArray(d.games) ? d.games : null);
+      if (!games) throw new Error('formato');
+      const mapped = games.filter(Boolean).map(normGame);
+      if (confirm(`Importare ${mapped.length} ${mapped.length === 1 ? 'partita' : 'partite'}? Le partite attuali verranno sostituite.`)) {
+        state.games = mapped;
+        save();
+        ui.sheet = null; ui.view = 'home'; ui.gameId = null;
+        render();
+      }
+    } catch (err) {
+      alert('File di backup non valido.');
+    } finally {
+      if (inp) inp.value = '';
+    }
+  };
+  reader.readAsText(file);
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-action]');
+  if (!el) return;
+  const a = el.dataset.action;
+  const g = curGame();
+  switch (a) {
+    case 'new-game':
+      ui.sheet = 'new'; render(true); break;
+    case 'open-game': {
+      const id = el.dataset.id;
+      if (state.games.some(x => x.id === id)) { ui.gameId = id; ui.view = 'game'; ui.sheet = null; render(); }
+      break;
+    }
+    case 'back':
+      ui.view = 'home'; ui.gameId = null; ui.sheet = null; render(); break;
+    case 'menu':
+      ui.sheet = 'menu'; render(true); break;
+    case 'open-rename':
+      ui.sheet = 'rename'; render(true); break;
+    case 'rename-save': {
+      if (g) {
+        g.name = (((($('#rn-name') || {}).value) || '').trim()).slice(0, 32);
+        g.updated = Date.now();
+        save();
+      }
+      ui.sheet = null; render(true); break;
+    }
+    case 'reset-rounds': {
+      if (g && g.rounds.length && confirm('Azzerare tutte le mani di questa partita?')) {
+        g.rounds = []; g.updated = Date.now(); save();
+      }
+      ui.sheet = null; render(true); break;
+    }
+    case 'delete-game': {
+      if (!g) break;
+      const label = g.name ? '"' + g.name + '"' : g.teams[0] + ' vs ' + g.teams[1];
+      if (confirm('Eliminare la partita ' + label + '?')) {
+        state.games = state.games.filter(x => x.id !== g.id);
+        save();
+        ui.sheet = null; ui.gameId = null; ui.view = 'home';
+        render();
+      } else {
+        ui.sheet = null; render(true);
+      }
+      break;
+    }
+    case 'close-sheet':
+      ui.sheet = null; ui.draft = null; ui.editIdx = null; ui.calc = null; render(true); break;
+    case 'add-round':
+      if (!g) break;
+      ui.editIdx = null;
+      ui.draft = { base: [0, 0], cards: [0, 0], calc: [null, null] };
+      ui.sheet = 'hand'; render(true); break;
+    case 'edit-round': {
+      if (!g) break;
+      const i = +el.dataset.idx, r = g.rounds[i];
+      if (!r) break;
+      ui.editIdx = i;
+      ui.draft = {
+        base: [r.base[0], r.base[1]],
+        cards: [r.cards[0], r.cards[1]],
+        calc: [r.calc && r.calc[0] ? cloneCalc(r.calc[0]) : null, r.calc && r.calc[1] ? cloneCalc(r.calc[1]) : null]
+      };
+      ui.sheet = 'hand'; render(true); break;
+    }
+    case 'chip': {
+      if (!ui.draft) break;
+      const t = +el.dataset.team, v = parseNum(el.dataset.val) || 0;
+      syncDraftFromDom();
+      ui.draft.base[t] = (ui.draft.base[t] || 0) + v;
+      const inp = $('#hbase' + t);
+      if (inp) inp.value = ui.draft.base[t];
+      updateHandTotals(); break;
+    }
+    case 'toggle-sign': {
+      if (!ui.draft) break;
+      const t = +el.dataset.team;
+      syncDraftFromDom();
+      ui.draft.cards[t] = -(ui.draft.cards[t] || 0);
+      const inp = $('#hcards' + t);
+      if (inp) inp.value = ui.draft.cards[t];
+      updateHandTotals(); break;
+    }
+    case 'calc': {
+      if (!ui.draft) break;
+      syncDraftFromDom();
+      const t = +el.dataset.team;
+      ui.calcTeam = t;
+      ui.calc = ui.draft.calc[t] ? cloneCalc(ui.draft.calc[t]) : blankCalc();
+      ui.sheet = 'calc'; render(true); break;
+    }
+    case 'calc-inc':
+    case 'calc-dec': {
+      if (!ui.calc) break;
+      const k = el.dataset.kind, i = +el.dataset.idx;
+      const n = Math.max(0, Math.min(99, (ui.calc[k][i] || 0) + (a === 'calc-inc' ? 1 : -1)));
+      ui.calc[k][i] = n;
+      const inp = document.querySelector(`input[data-bind="calc"][data-kind="${k}"][data-idx="${i}"]`);
+      if (inp) inp.value = n;
+      updateCalcSummary(); break;
+    }
+    case 'pozzetto': {
+      if (!ui.calc) break;
+      ui.calc.pozzetto = !ui.calc.pozzetto;
+      el.classList.toggle('on', ui.calc.pozzetto);
+      updateCalcSummary(); break;
+    }
+    case 'calc-apply': {
+      if (!ui.calc || !ui.draft) break;
+      const t = ui.calcTeam;
+      ui.draft.cards[t] = calcTotal(ui.calc);
+      ui.draft.calc[t] = cloneCalc(ui.calc);
+      ui.calc = null; ui.sheet = 'hand'; render(true); break;
+    }
+    case 'calc-close':
+      ui.calc = null; ui.sheet = 'hand'; render(true); break;
+    case 'hand-save':
+      saveHand(); break;
+    case 'hand-delete': {
+      if (!g || ui.editIdx == null || !g.rounds[ui.editIdx]) break;
+      if (confirm('Eliminare questa mano?')) {
+        g.rounds.splice(ui.editIdx, 1);
+        g.updated = Date.now();
+        save();
+        ui.sheet = null; ui.draft = null; ui.editIdx = null;
+        render(true);
+      }
+      break;
+    }
+    case 'ng-target': {
+      const inp = $('#ng-target');
+      if (inp) inp.value = parseNum(el.dataset.val);
+      break;
+    }
+    case 'new-create':
+      createGame(); break;
+    case 'export':
+      exportData(); break;
+    case 'import': {
+      const f = $('#importFile');
+      if (f) f.click();
+      break;
+    }
+  }
+});
+
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (!el || !el.dataset) return;
+  if (el.dataset.bind === 'hand' && ui.draft) {
+    const t = +el.dataset.team, f = el.dataset.field;
+    if (f !== 'base' && f !== 'cards') return;
+    ui.draft[f][t] = parseNum(el.value);
+    updateHandTotals();
+  } else if (el.dataset.bind === 'calc' && ui.calc) {
+    const k = el.dataset.kind, i = +el.dataset.idx;
+    if (k !== 'pos' && k !== 'neg') return;
+    const n = Math.max(0, Math.min(99, Math.trunc(parseNum(el.value))));
+    ui.calc[k][i] = n;
+    updateCalcSummary();
+  }
+});
+
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (!el) return;
+  if (el.dataset && el.dataset.bind === 'calc' && ui.calc) {
+    const k = el.dataset.kind, i = +el.dataset.idx;
+    if (k !== 'pos' && k !== 'neg') return;
+    const n = Math.max(0, Math.min(99, Math.trunc(parseNum(el.value))));
+    ui.calc[k][i] = n;
+    if (String(el.value) !== String(n)) el.value = n;
+    updateCalcSummary();
+  }
+  if (el.id === 'importFile' && el.files && el.files[0]) importFile(el.files[0], el);
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (ui.sheet === 'calc') { ui.calc = null; ui.sheet = 'hand'; render(true); }
+  else if (ui.sheet) { ui.sheet = null; ui.draft = null; ui.editIdx = null; render(true); }
+});
+
+/* ---------- boot ---------- */
+load();
+render();
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')
+    && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+})();
+</script>
+</body>
+</html>
